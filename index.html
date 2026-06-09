@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>机器人是怎么找到三角形的？</title>
+  <style>
+    :root {
+      --ink: #17243d;
+      --muted: #60708f;
+      --line: #d9e4f2;
+      --panel: rgba(255, 255, 255, .86);
+      --cyan: #20bfd0;
+      --blue: #2563eb;
+      --green: #16a34a;
+      --orange: #f97316;
+      --yellow: #facc15;
+      --shadow: 0 24px 70px rgba(20, 47, 85, .18);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 10% 10%, rgba(255, 255, 255, .78), transparent 24rem),
+        radial-gradient(circle at 84% 12%, rgba(250, 204, 21, .22), transparent 23rem),
+        linear-gradient(135deg, #19b8c5 0%, #47d6bf 46%, #f7fbff 46%, #eef7ff 100%);
+      overflow-x: hidden;
+    }
+
+    .app {
+      width: min(1180px, calc(100vw - 36px));
+      margin: 24px auto;
+      min-height: calc(100vh - 48px);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 330px;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .stage, .ai-panel {
+      background: var(--panel);
+      border: 1px solid rgba(255, 255, 255, .8);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(16px);
+    }
+
+    .stage {
+      position: relative;
+      min-height: 672px;
+      padding: 30px;
+      overflow: hidden;
+    }
+
+    .stage::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(37, 99, 235, .05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(37, 99, 235, .05) 1px, transparent 1px);
+      background-size: 34px 34px;
+      mask-image: linear-gradient(to bottom, black, transparent 78%);
+      pointer-events: none;
+    }
+
+    header {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      align-items: flex-start;
+    }
+
+    .title-kicker {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+      padding: 6px 12px;
+      color: #075985;
+      background: #e0f7ff;
+      border: 1px solid #b8effb;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .pulse-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 0 0 rgba(32, 191, 208, .56);
+      animation: pulse 1.6s infinite;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(30px, 4vw, 48px);
+      line-height: 1.08;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      max-width: 600px;
+      margin: 12px 0 0;
+      color: var(--muted);
+      font-size: 18px;
+      line-height: 1.55;
+    }
+
+    .metric-card {
+      min-width: 186px;
+      padding: 14px 16px;
+      border-radius: 18px;
+      background: #10294f;
+      color: white;
+      box-shadow: 0 14px 34px rgba(16, 41, 79, .2);
+    }
+
+    .metric-card span {
+      display: block;
+      color: #a7f3d0;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .metric-card strong {
+      display: block;
+      font-size: 27px;
+      line-height: 1.1;
+    }
+
+    .workspace {
+      position: relative;
+      z-index: 2;
+      margin-top: 28px;
+      display: grid;
+      grid-template-columns: 1fr 260px;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .scene-card {
+      position: relative;
+      min-height: 392px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: linear-gradient(180deg, #ffffff 0%, #f4fbff 100%);
+      overflow: hidden;
+    }
+
+    .scene-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 18px 20px 0;
+    }
+
+    .scene-name {
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: #dcfce7;
+      color: #166534;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .status-pill::before {
+      content: "";
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+
+    .scene-visual {
+      position: relative;
+      height: 302px;
+      margin: 8px 22px 0;
+      display: grid;
+      place-items: center;
+    }
+
+    .scene-visual img {
+      max-width: 88%;
+      max-height: 250px;
+      object-fit: contain;
+      filter: drop-shadow(0 16px 28px rgba(48, 67, 97, .12));
+    }
+
+    .triangle-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .triangle-outline {
+      fill: rgba(34, 197, 94, .08);
+      stroke: var(--green);
+      stroke-width: 7;
+      stroke-linejoin: round;
+      stroke-dasharray: 840;
+      stroke-dashoffset: 840;
+      animation: draw 1.05s ease-out .38s forwards;
+      filter: drop-shadow(0 8px 14px rgba(22, 163, 74, .24));
+    }
+
+    .scan-beam {
+      position: absolute;
+      top: 30px;
+      left: 12%;
+      width: 34%;
+      height: 245px;
+      background: linear-gradient(90deg, transparent, rgba(32, 191, 208, .32), transparent);
+      transform: skewX(-14deg);
+      mix-blend-mode: multiply;
+      animation: scan 2.7s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    .reason-card {
+      position: absolute;
+      right: 18px;
+      bottom: 16px;
+      width: 236px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, .92);
+      border: 1px solid #c7f2d4;
+      box-shadow: 0 12px 28px rgba(31, 62, 98, .12);
+    }
+
+    .reason-card b {
+      display: block;
+      margin-bottom: 4px;
+      color: #15803d;
+      font-size: 16px;
+    }
+
+    .reason-card span {
+      color: #4b5f80;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .robot-zone {
+      position: relative;
+      min-height: 392px;
+      border: 1px solid #c8eaf6;
+      border-radius: 22px;
+      background: linear-gradient(180deg, #edfaff 0%, #ffffff 100%);
+      overflow: hidden;
+      padding: 18px;
+    }
+
+    .robot-zone img {
+      position: absolute;
+      right: 24px;
+      bottom: 20px;
+      width: 160px;
+      filter: drop-shadow(0 18px 26px rgba(37, 99, 235, .18));
+      animation: float 3.2s ease-in-out infinite;
+    }
+
+    .speech {
+      position: relative;
+      z-index: 2;
+      padding: 16px;
+      border-radius: 18px;
+      background: #ffffff;
+      border: 1px solid #c9e8ff;
+      box-shadow: 0 14px 28px rgba(37, 99, 235, .12);
+      font-size: 17px;
+      line-height: 1.55;
+      font-weight: 700;
+    }
+
+    .chip-list {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, .74);
+      border: 1px solid #dbeafe;
+      color: #315076;
+      font-weight: 700;
+    }
+
+    .chip i {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 10px;
+      background: #dff9ff;
+      color: #067c91;
+      font-style: normal;
+    }
+
+    .steps {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .step {
+      min-height: 104px;
+      padding: 14px;
+      border-radius: 18px;
+      background: #ffffff;
+      border: 1px solid var(--line);
+      box-shadow: 0 10px 22px rgba(31, 62, 98, .08);
+      cursor: pointer;
+      transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+    }
+
+    .step:hover, .step.active {
+      transform: translateY(-4px);
+      border-color: #20bfd0;
+      box-shadow: 0 16px 32px rgba(32, 191, 208, .2);
+    }
+
+    .step-number {
+      display: inline-grid;
+      place-items: center;
+      width: 31px;
+      height: 31px;
+      margin-bottom: 8px;
+      border-radius: 10px;
+      background: #10294f;
+      color: white;
+      font-weight: 900;
+    }
+
+    .step strong {
+      display: block;
+      font-size: 17px;
+      margin-bottom: 4px;
+    }
+
+    .step span {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .scene-tabs {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+
+    .tab {
+      border: 0;
+      padding: 10px 14px;
+      border-radius: 14px;
+      background: #e8f1fb;
+      color: #38506e;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background .18s ease, color .18s ease, transform .18s ease;
+    }
+
+    .tab:hover, .tab.active {
+      background: #10294f;
+      color: white;
+      transform: translateY(-2px);
+    }
+
+    .ai-panel {
+      min-height: 672px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 22px;
+      font-weight: 900;
+    }
+
+    .spark {
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 14px;
+      background: #fff3c4;
+      color: #a16207;
+    }
+
+    .analysis-card {
+      padding: 16px;
+      border-radius: 18px;
+      background: #ffffff;
+      border: 1px solid var(--line);
+    }
+
+    .analysis-card h2 {
+      margin: 0 0 10px;
+      font-size: 18px;
+    }
+
+    .ai-line {
+      display: grid;
+      grid-template-columns: 26px 1fr;
+      gap: 10px;
+      align-items: start;
+      padding: 10px 0;
+      border-top: 1px dashed #d6e3f4;
+    }
+
+    .ai-line:first-of-type { border-top: 0; }
+
+    .ai-line em {
+      display: grid;
+      place-items: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 9px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-style: normal;
+      font-size: 13px;
+      font-weight: 900;
+    }
+
+    .ai-line p {
+      margin: 0;
+      color: #4b5f80;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .progress-box {
+      margin-top: auto;
+      padding: 16px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #10294f, #1d4ed8);
+      color: white;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .progress-box::after {
+      content: "";
+      position: absolute;
+      width: 160px;
+      height: 160px;
+      border-radius: 50%;
+      right: -60px;
+      top: -60px;
+      background: rgba(255, 255, 255, .12);
+    }
+
+    .progress-box strong {
+      position: relative;
+      display: block;
+      font-size: 18px;
+      margin-bottom: 12px;
+      z-index: 1;
+    }
+
+    .bar {
+      position: relative;
+      z-index: 1;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .2);
+      overflow: hidden;
+    }
+
+    .bar span {
+      display: block;
+      width: 75%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #22c55e, #facc15);
+      animation: fill 2.2s ease both;
+    }
+
+    .question {
+      position: relative;
+      z-index: 1;
+      margin-top: 12px;
+      color: #dbeafe;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    @keyframes pulse {
+      70% { box-shadow: 0 0 0 12px rgba(32, 191, 208, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(32, 191, 208, 0); }
+    }
+
+    @keyframes scan {
+      0%, 100% { transform: translateX(-10%) skewX(-14deg); opacity: .18; }
+      45% { transform: translateX(130%) skewX(-14deg); opacity: .82; }
+    }
+
+    @keyframes draw {
+      to { stroke-dashoffset: 0; }
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-10px); }
+    }
+
+    @keyframes fill {
+      from { width: 12%; }
+      to { width: 75%; }
+    }
+
+    @media (max-width: 980px) {
+      .app { grid-template-columns: 1fr; }
+      .workspace { grid-template-columns: 1fr; }
+      .ai-panel { min-height: auto; }
+      .steps { grid-template-columns: repeat(2, 1fr); }
+      .stage { min-height: auto; }
+    }
+
+    @media (max-width: 620px) {
+      .app { width: min(100vw - 20px, 1180px); margin: 10px auto; }
+      .stage, .ai-panel { border-radius: 18px; padding: 18px; }
+      header { flex-direction: column; }
+      .metric-card { width: 100%; }
+      .scene-visual { margin-inline: 8px; height: 270px; }
+      .reason-card { position: relative; right: auto; bottom: auto; width: auto; margin: -8px 12px 14px; }
+      .steps { grid-template-columns: 1fr; }
+      .robot-zone img { width: 132px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="stage" aria-label="机器人找三角形互动舞台">
+      <header>
+        <div>
+          <div class="title-kicker"><span class="pulse-dot"></span> AI 视觉识别课堂</div>
+          <h1>机器人是怎么找到三角形的？</h1>
+          <p class="subtitle">机器人先观察生活物体，再寻找直直的边，最后用“三条边、三个角”的规则判断并圈出三角形。</p>
+        </div>
+        <div class="metric-card">
+          <span>本轮识别</span>
+          <strong id="metric">3 条边</strong>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <article class="scene-card">
+          <div class="scene-top">
+            <div class="scene-name" id="sceneName">房子的屋顶</div>
+            <div class="status-pill">AI 正在扫描</div>
+          </div>
+          <div class="scene-visual">
+            <div class="scan-beam"></div>
+            <img id="sceneImage" src="assets/house.png" alt="房子里的三角形" />
+            <svg class="triangle-svg" viewBox="0 0 640 302" aria-hidden="true">
+              <polygon id="triangle" class="triangle-outline" points="318,24 112,184 526,184"></polygon>
+            </svg>
+            <div class="reason-card">
+              <b id="reasonTitle">判断结果：是三角形</b>
+              <span id="reasonText">屋顶轮廓有 3 条直边、3 个角，所以机器人把它圈出来。</span>
+            </div>
+          </div>
+        </article>
+
+        <aside class="robot-zone" aria-label="机器人提示">
+          <div class="speech" id="speech">我先找直直的边，再数一数：是不是 3 条边、3 个角？</div>
+          <div class="chip-list">
+            <div class="chip"><i>看</i><span>找到可能的图形区域</span></div>
+            <div class="chip"><i>边</i><span>检测直直的边</span></div>
+            <div class="chip"><i>角</i><span>数出 3 个角</span></div>
+          </div>
+          <img src="assets/robot.png" alt="AI 机器人" />
+        </aside>
+      </div>
+
+      <div class="steps" aria-label="识别步骤">
+        <div class="step active" data-step="0"><div class="step-number">1</div><strong>看一看</strong><span>机器人观察房子、桥、自行车里的形状。</span></div>
+        <div class="step" data-step="1"><div class="step-number">2</div><strong>找线条</strong><span>先找直直的边，排除弯弯的线。</span></div>
+        <div class="step" data-step="2"><div class="step-number">3</div><strong>数一数</strong><span>数边和角：是不是 3 条边、3 个角。</span></div>
+        <div class="step" data-step="3"><div class="step-number">4</div><strong>圈出来</strong><span>确认后用绿色线条圈出三角形。</span></div>
+      </div>
+
+      <div class="scene-tabs" aria-label="切换生活场景">
+        <button class="tab active" data-scene="house">房子</button>
+        <button class="tab" data-scene="bridge">桥</button>
+        <button class="tab" data-scene="bike">自行车</button>
+      </div>
+    </section>
+
+    <aside class="ai-panel" aria-label="AI 赋能说明">
+      <div class="panel-title"><span class="spark">AI</span><span>AI 怎样帮学生学</span></div>
+
+      <section class="analysis-card">
+        <h2>不是直接给答案，而是带着孩子思考</h2>
+        <div class="ai-line"><em>1</em><p>把生活图片转成“可观察对象”，让孩子知道该看哪里。</p></div>
+        <div class="ai-line"><em>2</em><p>用扫描光和绿色轮廓展示识别过程，降低抽象概念的难度。</p></div>
+        <div class="ai-line"><em>3</em><p>每一次判断都追问理由：三角形为什么是三角形？</p></div>
+      </section>
+
+      <section class="analysis-card">
+        <h2>课堂互动语</h2>
+        <div class="ai-line"><em>问</em><p>“这里有三条直直的边吗？”</p></div>
+        <div class="ai-line"><em>答</em><p>“我数到了 3 条边、3 个角，它是三角形！”</p></div>
+      </section>
+
+      <section class="progress-box">
+        <strong>学习目标达成度</strong>
+        <div class="bar"><span></span></div>
+        <div class="question">你也来试试：下一个三角形藏在哪里？请先圈出来，再说出理由。</div>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    const scenes = {
+      house: {
+        name: "房子的屋顶",
+        image: "assets/house.png",
+        metric: "3 条边",
+        points: "318,24 112,184 526,184",
+        reasonTitle: "判断结果：是三角形",
+        reasonText: "屋顶轮廓有 3 条直边、3 个角，所以机器人把它圈出来。",
+        speech: "我看到一个尖尖的屋顶。先找直边，再数边角。"
+      },
+      bridge: {
+        name: "桥架的支撑",
+        image: "assets/bridge.png",
+        metric: "3 个角",
+        points: "310,76 246,208 382,204",
+        reasonTitle: "判断结果：是三角形",
+        reasonText: "桥上的支撑杆围成了 3 条边，结构更稳定。",
+        speech: "桥里面藏着很多线条。我先找到一个封闭的小三角。"
+      },
+      bike: {
+        name: "自行车车架",
+        image: "assets/bike.png",
+        metric: "1 个三角架",
+        points: "442,70 350,214 538,214",
+        reasonTitle: "判断结果：是三角形",
+        reasonText: "自行车车架用三角形支撑，既轻巧又牢固。",
+        speech: "车架不是随便画的。三角形能让自行车更稳。"
+      }
+    };
+
+    const stepSpeech = [
+      "第一步：看一看。先观察物体里哪里像一个封闭图形。",
+      "第二步：找线条。弯弯的线先放一边，重点看直直的边。",
+      "第三步：数一数。有 3 条边、3 个角，才可能是三角形。",
+      "第四步：圈出来。确认以后，用绿色线条标记出来。"
+    ];
+
+    const image = document.querySelector("#sceneImage");
+    const triangle = document.querySelector("#triangle");
+    const sceneName = document.querySelector("#sceneName");
+    const metric = document.querySelector("#metric");
+    const reasonTitle = document.querySelector("#reasonTitle");
+    const reasonText = document.querySelector("#reasonText");
+    const speech = document.querySelector("#speech");
+    const tabs = document.querySelectorAll(".tab");
+    const steps = document.querySelectorAll(".step");
+
+    function restartTriangleAnimation() {
+      triangle.style.animation = "none";
+      triangle.getBoundingClientRect();
+      triangle.style.animation = "";
+    }
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        tabs.forEach((item) => item.classList.remove("active"));
+        tab.classList.add("active");
+        const data = scenes[tab.dataset.scene];
+        sceneName.textContent = data.name;
+        image.src = data.image;
+        metric.textContent = data.metric;
+        triangle.setAttribute("points", data.points);
+        reasonTitle.textContent = data.reasonTitle;
+        reasonText.textContent = data.reasonText;
+        speech.textContent = data.speech;
+        restartTriangleAnimation();
+      });
+    });
+
+    steps.forEach((step) => {
+      step.addEventListener("click", () => {
+        steps.forEach((item) => item.classList.remove("active"));
+        step.classList.add("active");
+        speech.textContent = stepSpeech[Number(step.dataset.step)];
+      });
+    });
+  </script>
+</body>
+</html>
